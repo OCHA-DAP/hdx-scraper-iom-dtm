@@ -161,6 +161,17 @@ class Pipeline:
         global_data = pd.DataFrame(self._global_data)
         global_data.drop(columns=["numberMales", "numberFemales"], inplace=True)
 
+        # Distinguish SS00 and SS11
+        which_rows = (global_data["admin1Pcode"].isin(["SS00", "SS11"])) & (
+            global_data["admin2Pcode"].isna()
+        )
+        global_data.loc[which_rows, "admin1Name"] = (
+            global_data.loc[which_rows, "admin1Name"]
+            + " ("
+            + global_data.loc[which_rows, "admin1Pcode"]
+            + ")"
+        )
+
         # Check for duplicates in the data
         subset = global_data[
             [
@@ -197,13 +208,6 @@ class Pipeline:
                     resource_name=resource_name,
                     err_to_hdx=True,
                 )
-
-        # Fix Abyei administrative area pcodes in SSD so they sum
-        global_data.loc[
-            (global_data["admin1Pcode"] == "SS11")
-            & (global_data["admin2Pcode"].isna()),
-            "admin1Pcode",
-        ] = "SS00"
 
         global_data.replace(np.nan, "***NONE***", inplace=True)
 
