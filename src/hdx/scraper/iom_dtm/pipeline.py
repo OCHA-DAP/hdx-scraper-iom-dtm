@@ -198,6 +198,13 @@ class Pipeline:
                     err_to_hdx=True,
                 )
 
+        # Fix Abyei administrative area pcodes in SSD so they sum
+        global_data.loc[
+            (global_data["admin1Pcode"] == "SS11")
+            & (global_data["admin2Pcode"].isna()),
+            "admin1Pcode",
+        ] = "SS00"
+
         global_data.replace(np.nan, "***NONE***", inplace=True)
 
         groupby = [
