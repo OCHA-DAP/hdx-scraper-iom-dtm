@@ -161,6 +161,17 @@ class Pipeline:
         global_data = pd.DataFrame(self._global_data)
         global_data.drop(columns=["numberMales", "numberFemales"], inplace=True)
 
+        # Distinguish SS00 and SS11
+        which_rows = (global_data["admin1Pcode"].isin(["SS00", "SS11"])) & (
+            global_data["admin2Pcode"].isna()
+        )
+        global_data.loc[which_rows, "admin1Name"] = (
+            global_data.loc[which_rows, "admin1Name"]
+            + " ("
+            + global_data.loc[which_rows, "admin1Pcode"]
+            + ")"
+        )
+
         # Check for duplicates in the data
         subset = global_data[
             [
