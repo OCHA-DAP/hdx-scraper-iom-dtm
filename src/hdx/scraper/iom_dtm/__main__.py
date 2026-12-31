@@ -6,6 +6,7 @@ script then creates in HDX.
 """
 
 import logging
+import sys
 from os import getenv
 from os.path import expanduser, join
 
@@ -51,6 +52,7 @@ def main(
     headers = {"Ocp-Apim-Subscription-Key": dtm_api_key}
     if err_to_hdx is None:
         err_to_hdx = getenv("ERR_TO_HDX")
+    raise_error = False
     with HDXErrorHandler(write_to_hdx=err_to_hdx) as error_handler:
         with wheretostart_tempdir_batch(folder=_USER_AGENT_LOOKUP) as info:
             temp_dir = info["folder"]
@@ -106,7 +108,15 @@ def main(
                             updated_by_script=_UPDATED_BY_SCRIPT,
                             batch=info["batch"],
                         )
+        errors = error_handler.shared_errors["error"]
+        for key, values in errors.items():
+            for value in values:
+                if "all admin levels missing" in value.lower():
+                    raise_error = True
+
     logger.info("HDX Scraper DTM pipeline completed!")
+    if raise_error:
+        sys.exit(1)
 
 
 if __name__ == "__main__":
