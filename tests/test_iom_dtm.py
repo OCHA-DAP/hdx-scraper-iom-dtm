@@ -1,3 +1,4 @@
+import csv
 from os.path import join
 
 import pytest
@@ -248,3 +249,81 @@ class TestDtm:
                         join("tests", "fixtures", "hdx_hapi_idps_global.csv"),
                         join(tempdir, "hdx_hapi_idps_global.csv"),
                     )
+
+    def test_admin_matching(self, configuration, read_dataset, input_dir):
+        """Test name mappings and countries which are matched on names or have no p-codes"""
+        places = {
+            ("MOZ", "MZ01", "Cabo Delgado", None, None): ("MOZ.002", ""),
+            ("MLI", "ML09", "Bamako", None, None): ("MLI.020", ""),
+            ("PNG", "PG17", "Oro", None, None): ("PNG.006", ""),
+            ("PNG", "PG15", "National Capital District", None, None): ("PNG.004", ""),
+            ("PAK", "PK8", "Sindh", "PK804", "Hyderabad"): ("PAK.005", ""),
+            ("SLV", "SV02", "Santa Ana", "SV0207", "Metapan"): ("", ""),
+            ("ATG", "ATG01", "Saint George", None, None): ("", ""),
+            ("ARM", "AM01", "Yerevan", "AM0101", "Yerevan"): ("ARM.001", "ARM.001.001"),
+            ("DJI", "", "Dikhil", "", "Yuboki"): ("DJI.003", "DJI.003.004"),
+            ("PHL", "", "Region VIII", "", "Samar"): ("PHL.008", "PHL.008.004"),
+        }
+        with (
+            HDXErrorHandler() as error_handler,
+            temp_dir("Testdtm_matching") as tempdir,
+            Download(user_agent="test") as downloader,
+        ):
+            retriever = Retrieve(
+                downloader=downloader,
+                fallback_dir=tempdir,
+                saved_dir=input_dir,
+                temp_dir=tempdir,
+                save=False,
+                use_saved=True,
+            )
+            dtm = Pipeline(
+                configuration=configuration,
+                retriever=retriever,
+                temp_dir=tempdir,
+                error_handler=error_handler,
+            )
+            dtm._global_data = [
+                {
+                    "operation": "Test",
+                    "admin0Name": iso3,
+                    "admin0Pcode": iso3,
+                    "admin1Name": adm1_name,
+                    "admin1Pcode": adm1_pcode,
+                    "admin2Name": adm2_name,
+                    "admin2Pcode": adm2_pcode,
+                    "adminLevel": 2 if adm2_name else 1,
+                    "numPresentIdpInd": i,
+                    "reportingDate": "2025-01-01T00:00:00",
+                    "roundNumber": 1,
+                    "displacementReason": "Conflict",
+                    "numberMales": 0,
+                    "numberFemales": 0,
+                    "idpOriginAdmin1Name": None,
+                    "idpOriginAdmin1Pcode": None,
+                    "assessmentType": "BA",
+                    "operationStatus": "Active",
+                }
+                for i, (
+                    iso3,
+                    adm1_pcode,
+                    adm1_name,
+                    adm2_pcode,
+                    adm2_name,
+                ) in enumerate(places)
+            ]
+            dtm.generate_hapi_dataset("global-iom-dtm-from-api")
+
+            path = join(tempdir, "hdx_hapi_idps_global.csv")
+            with open(path, encoding="utf-8-sig") as f:
+                codes = {
+                    int(row["population"]): (row["admin1_code"], row["admin2_code"])
+                    for row in csv.DictReader(f)
+                }
+            assert [codes[i] for i in range(len(places))] == list(places.values())
+
+            for i, admin in enumerate(dtm._admins):
+                mappings = configuration["admin_name_mappings"].get(i + 1, {})
+                for key, pcode in mappings.items():
+                    assert pcode in admin.pcode_to_name, key
+                    assert admin.pcode_to_iso3[pcode] == key[:3]
