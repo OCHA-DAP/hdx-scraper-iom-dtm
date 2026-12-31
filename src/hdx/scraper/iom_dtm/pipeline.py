@@ -63,6 +63,7 @@ class Pipeline:
     ) -> tuple[list, int]:
         highest_admin_level = 0
         result = []
+        missing_levels = []
         for admin_level in self._configuration["admin_levels"]:
             url = self._configuration["IDPS_URL"].format(
                 admin_level=admin_level, iso3=iso3
@@ -92,9 +93,14 @@ class Pipeline:
                 logger.warning(
                     f"Country {iso3} has no data for admin level {admin_level}"
                 )
+                missing_levels.append(admin_level)
                 continue
             highest_admin_level = admin_level
             result += data
+        if missing_levels == self._configuration["admin_levels"]:
+            self._error_handler.add_message(
+                "DTM", iso3, "All admin levels missing from API"
+            )
         return result, highest_admin_level
 
     def generate_dataset(
