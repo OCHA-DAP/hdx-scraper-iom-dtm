@@ -21,6 +21,8 @@ from hdx.utilities.dateparse import (
 )
 from hdx.utilities.retriever import Retrieve
 
+from hdx.scraper.iom_dtm.changed_pcodes import blank_changed_pcodes
+
 logger = logging.getLogger(__name__)
 
 
@@ -143,9 +145,18 @@ class Pipeline:
 
     def get_pcodes(self) -> None:
         for admin_level in [1, 2]:
-            admin = AdminLevel(admin_level=admin_level, retriever=self._retriever)
+            admin_config = {
+                "admin_fuzzy_dont": self._configuration["admin_fuzzy_dont"],
+                "admin_name_mappings": self._configuration["admin_name_mappings"].get(
+                    admin_level, {}
+                ),
+            }
+            admin = AdminLevel(
+                admin_config, admin_level=admin_level, retriever=self._retriever
+            )
             admin.setup_from_url()
-            admin.load_pcode_formats()
+            admin.load_legacy_pcodes()
+            admin.load_legacy_pcode_formats()
             self._admins.append(admin)
 
     def generate_hapi_dataset(self, non_hapi_dataset_name: str) -> Dataset:
@@ -305,12 +316,45 @@ class Pipeline:
                     ]
                     adm_codes = [row["admin1Pcode"], row["admin2Pcode"]]
                     adm_names = ["", ""]
-                    adm_level, warnings = complete_admins(
-                        self._admins,
+                    provider_adm_level = max(
+                        i if name or code else 0
+                        for i, (name, code) in enumerate(
+                            zip(provider_adm_names, adm_codes), start=1
+                        )
+                    )
+                    if country_iso in self._configuration["matching_exceptions"]:
+                        adm_codes = ["", ""]
+                    if country_iso in self._configuration["no_pcode_countries"]:
+                        adm_level = provider_adm_level
+                        adm_codes = ["", ""]
+                        warnings = []
+                    elif (
+                        country_iso in self._configuration["no_admin2_pcode_countries"]
+                    ):
+                        adm_level = provider_adm_level
+                        adm_codes[1] = ""
+                        _, warnings = complete_admins(
+                            self._admins,
+                            country_iso,
+                            [provider_admin1_name, ""],
+                            adm_codes,
+                            adm_names,
+                        )
+                    else:
+                        adm_level, warnings = complete_admins(
+                            self._admins,
+                            country_iso,
+                            provider_adm_names,
+                            adm_codes,
+                            adm_names,
+                        )
+                    blank_changed_pcodes(
+                        self._configuration,
                         country_iso,
-                        provider_adm_names,
+                        adm_level,
                         adm_codes,
                         adm_names,
+                        parse_date(row["reportingDate"]),
                     )
                     for warning in warnings:
                         self._error_handler.add_message(
