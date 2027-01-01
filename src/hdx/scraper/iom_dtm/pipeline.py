@@ -2,6 +2,7 @@
 """DTM scraper"""
 
 import logging
+import re
 from collections import defaultdict
 
 import numpy as np
@@ -22,6 +23,22 @@ from hdx.utilities.dateparse import (
 from hdx.utilities.retriever import Retrieve
 
 logger = logging.getLogger(__name__)
+
+_PCODE_RE = re.compile(r"^[A-Za-z]{2,3}\d+$")
+
+
+def unswap_origin_admin1(row: dict) -> dict:
+    """Correct rows where the DTM API swapped origin name and p-code."""
+    name = row.get("idpOriginAdmin1Name")
+    pcode = row.get("idpOriginAdmin1Pcode")
+    if (
+        isinstance(name, str)
+        and isinstance(pcode, str)
+        and _PCODE_RE.fullmatch(name.strip())
+        and not _PCODE_RE.fullmatch(pcode.strip())
+    ):
+        row["idpOriginAdmin1Name"], row["idpOriginAdmin1Pcode"] = pcode, name
+    return row
 
 
 class Pipeline:
@@ -86,6 +103,7 @@ class Pipeline:
                     logger.warning(
                         f"Operation status {iso3}:{row['operation_status']} missing"
                     )
+                unswap_origin_admin1(row)
                 row["adminLevel"] = admin_level
             # Data is empty if country is not present
             if not data:
