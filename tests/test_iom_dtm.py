@@ -7,7 +7,7 @@ from hdx.utilities.downloader import Download
 from hdx.utilities.path import temp_dir
 from hdx.utilities.retriever import Retrieve
 
-from hdx.scraper.iom_dtm.pipeline import Pipeline
+from hdx.scraper.iom_dtm.pipeline import Pipeline, unswap_origin_admin1
 
 
 @pytest.fixture(scope="module")
@@ -248,3 +248,21 @@ class TestDtm:
                         join("tests", "fixtures", "hdx_hapi_idps_global.csv"),
                         join(tempdir, "hdx_hapi_idps_global.csv"),
                     )
+
+
+def test_unswap_origin_admin1():
+    swapped = {
+        "idpOriginAdmin1Name": "LB4",
+        "idpOriginAdmin1Pcode": "El Nabatieh",
+    }
+    unswap_origin_admin1(swapped)
+    assert swapped["idpOriginAdmin1Name"] == "El Nabatieh"
+    assert swapped["idpOriginAdmin1Pcode"] == "LB4"
+
+    correct = {
+        "idpOriginAdmin1Name": "Beirut",
+        "idpOriginAdmin1Pcode": "LB1",
+    }
+    unswap_origin_admin1(correct)
+    assert correct["idpOriginAdmin1Name"] == "Beirut"
+    assert correct["idpOriginAdmin1Pcode"] == "LB1"
